@@ -1,0 +1,47 @@
+# main la merge aana udane: test -> pass aanaa mattum deploy
+
+name: Test and Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test run pannu
+        run: npm test
+
+  deploy:
+    needs: test   # test pass aanaa thaan idhu oodum
+    runs-on: ubuntu-latest
+    steps:
+      # ---------- DEMO MODE (server illama practice panna) ----------
+      - name: Demo deploy
+        run: |
+          echo "✅ Tests pass aagiduchu"
+          echo "🚀 Server ku deploy pannuren... (demo)"
+          echo "Commit: ${{ github.sha }}"
+          echo "Merge pannavar: ${{ github.actor }}"
+          echo "🎉 Deploy mudinjudhu!"
+
+      # ---------- REAL SERVER DEPLOY ----------
+      # Server ready aana apram, mela irukkura "Demo deploy" step ah delete panni,
+      # keezha irukkura step ah uncomment pannunga.
+      # GitHub Secrets la SERVER_HOST, SERVER_USER, SERVER_SSH_KEY add pannanum.
+      #
+      # - name: Deploy via SSH
+      #   uses: appleboy/ssh-action@v1
+      #   with:
+      #     host: ${{ secrets.SERVER_HOST }}
+      #     username: ${{ secrets.SERVER_USER }}
+      #     key: ${{ secrets.SERVER_SSH_KEY }}
+      #     script: |
+      #       cd /var/www/pipeline-demo
+      #       git pull origin main
+      #       pm2 restart pipeline-demo || pm2 start server.js --name pipeline-demo
