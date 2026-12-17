@@ -1,0 +1,83 @@
+# TL approve panna udane:
+#   1. Robot test pannum
+#   2. Fail -> developer ku PR la error comment
+#   3. Pass -> auto merge + server deploy + success comment
+
+name: Approval Pipeline
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  approved-test:
+    if: github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code eduthukko
+        uses: actions/checkout@v4
+
+      - name: Node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test run pannu
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+
+      - name: Test fail aanaa developer ku error anuppu
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## ❌ Test fail aagiduchu, deploy aagala"
+            echo ""
+            echo "@$AUTHOR keezha irukkura error ah paathu, **adhe branch la fix panni push pannunga**. Apram TL thirumba approve pannanum."
+            echo ""
+            echo "**Error log (kadaisi 40 lines):**"
+            echo '```'
+            tail -n 40 test-output.txt 2>/dev/null || echo "Log kedaikkala"
+            echo '```'
+            echo ""
+            echo "Full log: $RUN_URL"
+          } > comment.md
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+
+  merge-and-deploy:
+    needs: approved-test
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+    steps:
+      - name: PR ah main la merge pannu
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+
+      - name: Server ku deploy pannu
+        env:
+          DEPLOY_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL secret illa -> demo mode"
+          else
+            curl -fsS -X POST "$DEPLOY_URL"
+            echo "🚀 Render la deploy start aagiduchu!"
+          fi
+
+      - name: Success comment
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "## ✅ Test pass, merge aagi server la deploy aagiduchu 🚀 Nandri @$AUTHOR!"
+
+      - name: Merge/deploy fail aanaa comment
+        if: failure()
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "## ⚠️ Test pass aachu, aana merge/deploy fail aagiduchu. Actions tab la log paarunga."
